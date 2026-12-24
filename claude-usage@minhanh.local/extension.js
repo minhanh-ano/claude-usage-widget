@@ -7,6 +7,7 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {Mascot} from './mascot.js';
+import {parseMeminfo, formatRam} from './ram.js';
 import {parseUsage, formatReset} from './usage.js';
 
 // ---- Chỉnh ở đây ----
@@ -14,6 +15,8 @@ const REFRESH_MINUTES = 5;
 const CORNER = 'top-right'; // top-left | top-right | bottom-left | bottom-right
 const MARGIN = 32;
 const BAR_WIDTH = 248;
+const RAM_SECONDS = 3;
+const RAM_HOT_PERCENT = 85; // từ mức này con Claude toát mồ hôi
 // ---------------------
 
 const TIMEOUT_SECONDS = 60;
@@ -44,12 +47,21 @@ export default class ClaudeUsageExtension extends Extension {
             orientation: Clutter.Orientation.VERTICAL,
         });
         card.add_child(this._rows);
+        this._ramBox = new St.BoxLayout({style_class: 'claude-usage-rows'});
+        card.add_child(this._ramBox);
 
         // Lớp hình nền: luôn nằm dưới mọi cửa sổ.
         Main.layoutManager._backgroundGroup.add_child(this._box);
         this._box.connect('notify::size', () => this._place());
         global.display.connectObject('workareas-changed', () => this._place(), this);
         this._place();
+
+        this._ramNote = null;
+        this._updateRam();
+        this._ramId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT_IDLE, RAM_SECONDS, () => {
+            this._updateRam();
+            return GLib.SOURCE_CONTINUE;
+        });
 
         this._refresh();
         this._refreshId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, REFRESH_MINUTES * 60, () => {
@@ -63,16 +75,16 @@ export default class ClaudeUsageExtension extends Extension {
     }
 
     disable() {
-        for (const id of [this._refreshId, this._tickId, this._killId]) {
+        for (const id of [this._refreshId, this._tickId, this._ramId, this._killId]) {
             if (id)
                 GLib.source_remove(id);
         }
-        this._refreshId = this._tickId = this._killId = null;
+        this._refreshId = this._tickId = this._ramId = this._killId = null;
         global.display.disconnectObject(this);
         this._proc?.force_exit();
         this._proc = null;
         this._box?.destroy();
-        this._box = this._mascot = this._rows = this._status = null;
+        this._box = this._mascot = this._rows = this._ramBox = this._status = null;
         this._limits = null;
     }
 
@@ -153,30 +165,52 @@ export default class ClaudeUsageExtension extends Extension {
 
         this._rows.destroy_all_children();
         for (const limit of this._limits) {
-            const level = limit.percent >= 95 ? 'critical' : limit.percent >= 80 ? 'warning' : 'normal';
-            const row = new St.BoxLayout({
-                style_class: 'claude-usage-row', orientation: Clutter.Orientation.VERTICAL,
-            });
-            const top = new St.BoxLayout();
-            top.add_child(new St.Label({
-                text: limit.label, style_class: 'claude-usage-label', x_expand: true,
-                y_align: Clutter.ActorAlign.CENTER,
-            }));
-            top.add_child(new St.Label({text: `${limit.percent}%`, style_class: 'claude-usage-percent'}));
-            row.add_child(top);
-
-            const track = new St.Widget({
-                style_class: 'claude-usage-track', style: `width: ${BAR_WIDTH}px;`,
-            });
-            const fill = Math.round(BAR_WIDTH * Math.min(limit.percent, 100) / 100);
-            if (fill > 0) {
-                track.add_child(new St.Widget({
-                    style_class: `claude-usage-fill ${level}`, style: `width: ${Math.max(fill, 6)}px;`,
-                }));
-            }
-            row.add_child(track);
-            row.add_child(new St.Label({text: formatReset(limit), style_class: 'claude-usage-dim'}));
-            this._rows.add_child(row);
+            this._rows.add_child(this._makeRow(limit.label, limit.percent, formatReset(limit)));
         }
+    }
+
+    _makeRow(label, percent, note) {
+        const level = percent >= 95 ? 'critical' : percent >= 80 ? 'warning' : 'normal';
+        const row = new St.BoxLayout({
+            style_class: 'claude-usage-row', orientation: Clutter.Orientation.VERTICAL,
+        });
+        const top = new St.BoxLayout();
+        top.add_child(new St.Label({
+            text: label, style_class: 'claude-usage-label', x_expand: true,
+            y_align: Clutter.ActorAlign.CENTER,
+        }));
+        top.add_child(new St.Label({text: `${percent}%`, style_class: 'claude-usage-percent'}));
+        row.add_child(top);
+
+        const track = new St.Widget({
+            style_class: 'claude-usage-track', style: `width: ${BAR_WIDTH}px;`,
+        });
+        const fill = Math.round(BAR_WIDTH * Math.min(percent, 100) / 100);
+        if (fill > 0) {
+            track.add_child(new St.Widget({
+                style_class: `claude-usage-fill ${level}`, style: `width: ${Math.max(fill, 6)}px;`,
+            }));
+        }
+        row.add_child(track);
+        row.add_child(new St.Label({text: note, style_class: 'claude-usage-dim'}));
+        return row;
+    }
+
+    _updateRam() {
+        let ram = null;
+        try {
+            // /proc nằm trong bộ nhớ nên đọc đồng bộ không chờ ổ đĩa.
+            const [, bytes] = GLib.file_get_contents('/proc/meminfo');
+            ram = parseMeminfo(new TextDecoder().decode(bytes));
+        } catch (e) {
+            console.error(`[claude-usage] ${e.message}`);
+        }
+        const note = ram ? formatRam(ram) : '';
+        if (!ram || note === this._ramNote)
+            return;
+        this._ramNote = note;
+        this._mascot.hot = ram.percent >= RAM_HOT_PERCENT;
+        this._ramBox.destroy_all_children();
+        this._ramBox.add_child(this._makeRow('RAM', ram.percent, note));
     }
 }

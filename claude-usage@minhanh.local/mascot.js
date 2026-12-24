@@ -8,6 +8,7 @@ const FPS = 10;
 const UNIT = 3;          // px mỗi ô
 const STAGE_ROWS = 16;   // chiều cao sân khấu, tính bằng ô
 const BODY = [0.847, 0.463, 0.345];
+const SWEAT = [0.49, 0.78, 0.95];
 const DARK = [0.11, 0.105, 0.10];
 
 const ACTIONS = {idle: 25, walk: 0, wave: 24, hop: 16, mail: 60}; // số khung hình; walk tự dừng khi tới nơi
@@ -23,6 +24,8 @@ export class Mascot {
         this._x = null;
         this._dir = -1;
         this._blink = 0;
+        this.hot = false; // RAM gần đầy
+        this._frame = 0;
         this._start('idle');
         this._timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT_IDLE, 1000 / FPS, () => {
             this._step();
@@ -61,6 +64,7 @@ export class Mascot {
         const [min, max] = this._range();
         this._x ??= max;
         this._t++;
+        this._frame++;
         this._blink = this._blink > 0 ? this._blink - 1 : Math.random() < 0.025 ? 2 : 0;
 
         if (this._action === 'walk') {
@@ -132,6 +136,15 @@ export class Mascot {
                 px(DARK, x + ex + look, top + 2, 1, 1 / 3);
             else
                 px(DARK, x + ex + look, top + 1, 1, 4 / 3);
+        }
+
+        // Hai giọt mồ hôi văng ra từ hai bên đầu, lệch nhịp nhau
+        if (this.hot) {
+            [[-1, -1], [8, 1]].forEach(([sx, dir], i) => {
+                const p = (this._frame + i * 6) % 12;
+                if (p < 9)
+                    px(SWEAT, x + sx + dir * p / 6, top - 1.5 + p * p / 27, 2 / 3, 1);
+            });
         }
 
         if (mail)
