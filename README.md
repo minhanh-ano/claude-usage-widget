@@ -43,3 +43,7 @@ gjs -m test-usage.js
 
 - Widget chỉ để xem, không bấm được.
 - Số liệu đọc từ phần chữ mà `/usage` in ra, nên có thể phải sửa `usage.js` nếu Claude Code đổi cách in.
+
+## Giấy phép
+
+[MIT](LICENSE)
