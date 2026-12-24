@@ -1,0 +1,7 @@
+{
+  "uuid": "claude-usage@minhanh.local",
+  "name": "Claude Usage",
+  "description": "Hiện mức dùng gói Claude trên hình nền",
+  "shell-version": ["50"],
+  "version-name": "1.0"
+}

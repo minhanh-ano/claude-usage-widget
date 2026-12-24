@@ -1,0 +1,18 @@
+.claude-usage {
+    background-color: rgba(28, 27, 26, 0.82);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    border-radius: 18px;
+    padding: 18px 20px;
+    color: #f5f2ec;
+}
+.claude-usage-title { font-size: 15px; font-weight: bold; color: #e08a6d; }
+.claude-usage-rows { spacing: 16px; padding-top: 14px; }
+.claude-usage-row { spacing: 6px; }
+.claude-usage-label { font-size: 13px; }
+.claude-usage-percent { font-size: 20px; font-weight: bold; font-feature-settings: "tnum"; }
+.claude-usage-dim { font-size: 12px; color: #b5b0a6; }
+.claude-usage-track { height: 6px; border-radius: 3px; background-color: rgba(255, 255, 255, 0.14); }
+.claude-usage-fill { height: 6px; border-radius: 3px; }
+.claude-usage-fill.normal { background-color: #d97757; }
+.claude-usage-fill.warning { background-color: #e8b04a; }
+.claude-usage-fill.critical { background-color: #ef5350; }
